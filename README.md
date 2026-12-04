@@ -1,58 +1,30 @@
-# olca-license
+# olca-license v1
 
-A licensing framework for openLCA that can certify, sign and encrypt data library.
+> **DRAFT – requirements phase.** Nothing here is final.
 
-## Create the Certificate Authority (CA)
+## v0 in short
 
-- Create the Root CA - that has to later be stored offline - with `root_ca.sh`.
-- Create the server CA (Nexus) subordinated from the Root CA with
-  `nexus_ca.sh` and store the `nexus-ca` folder into the server
-  `/etc/ssl/certs/` directory.
+![v0 design](docs/olca-license-v0.png)
 
-## Certify a data library
+- **Licensor side:** a Certificate Signing Request (CSR) is created with user information and a private key, signed by a CA created with a Root CA, giving the **license**. The library **indices** are encrypted with the user's (hashed) credentials and signed. The rest of the library is unchanged.
+- **User side (offline, in openLCA):** the license is verified with the public key, the credentials are checked, and the indices are decrypted.
 
-Once the certificate authority is created and stored in the server, one can
-start certifying data libraries.
+## Problems with v0
 
-First, create a `Licensor` instance with the CA `File` folder as an input:
+- MAC address binding is not implemented. It was decided to do this at a later stage as this is not a reliable identifiers of a computer.
+- Users license their own libraries (e.g. for a usage period), so the CA must be shared internally. This goes beyond the intended scope.
+- No third-party verification: openLCA is a desktop app without internet connection, so all checks are local and weak.
+- Too complicated.
 
-```java
-var ca = new File("path/to/the/certificate/authority");
-var licensor = Licensor.getInstance(ca);
-```
+## Requirements
 
-Then, certify the library by inputting the `ZipInputStream` of the compressed
-raw library, the destination `ZipOutputStream`, the password provided by the
-user of the library and the `CertificateInfo` object holding the start and
-expiration date and the subject and issuer information:
+1. Encrypt the library **index file only**, so that users without credentials cannot read the library or use it in a calculation.
+2. A library can have a **usage period**.
+3. **Anybody** can license a library, without a shared CA (e.g. via a web server).
+4. The user is **authenticated before** the encrypted files are decrypted (possibly via a web server) and only need to do it once.
+5. Simpler than v0.
 
-```java
-var info = licensor.createCertificateInfo(notBefore, notAfter, subject);
-try (var output = new ZipOutputStream(new FileOutputStream(library))) {
-    licensor.license(input, output, PASSWORD_LIB, info);
-}
-```
-If the end date of the certificate is not determined, it is possible to omit it:
+## Open questions
 
-```java
-var info = licensor.createCertificateInfo(notBefore, subject);
-```
-
-
-## Check the information of an issued certificate
-
-An X.509 certificate can be stored with respect with the industry standard as a
-key encoded in `Base64`:
-
-```bash
------BEGIN CERTIFICATE-----
-<certificate key>
------END CERTIFICATE-----
-```
-
-This certificate can be converted in a more readable format by using the
-following command:
-
-```bash
-openssl x509 -text -in issued-cert.crt -noout
-```
+- How is the usage period enforced, given the local clock can be changed?
+- Where does the decryption key come from (user credentials, or issued by the server after authentication)?
